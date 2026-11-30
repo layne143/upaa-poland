@@ -5,6 +5,8 @@ test('landing page, membership navigation, and private directory work without pr
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('./');
   await expect(page.getByRole('heading', { name: /Rooted in UP/ })).toBeVisible();
+  await expect(page.locator('.brand-mark')).toBeVisible();
+  expect(await page.locator('.brand-mark').evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true);
   await expect(page.getByRole('link', { name: 'Become a member' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('home.png'), fullPage: true });
