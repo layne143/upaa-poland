@@ -1,5 +1,5 @@
 import './styles.css';
-import { supabase, configurationError } from './client.js';
+import { supabase, configurationError, demoMode } from './client.js';
 import { escapeHtml as e, validatePhoto, validateProfile } from './validation.js';
 
 const main = document.querySelector('#main');
@@ -11,6 +11,17 @@ let renderVersion = 0;
 let toastTimer;
 let page = 0;
 let previousRoute = '';
+
+const demoSessionKey = 'upaa-demo-session';
+const demoSession = { user: { email: 'demo@example.test' } };
+const demoProfile = {
+  full_name: 'Demo Member', phone: '', city: 'Warsaw', college: 'UP Diliman',
+  graduation_year: 2015, photo_path: null, status: 'approved',
+};
+const demoMembers = [
+  { full_name: 'Ana Santos', city: 'Krakow', college: 'UP Diliman', graduation_year: 2014, photo_path: null },
+  { full_name: 'Marco Reyes', city: 'Gdansk', college: 'UP Los Banos', graduation_year: 2018, photo_path: null },
+];
 
 document.querySelector('#year').textContent = new Date().getFullYear();
 
@@ -97,6 +108,14 @@ function home() {
 }
 
 function authPage() {
+  if (demoMode) {
+    return `<section class="page narrow"><div class="eyebrow">Welcome to the community</div><h1>Good to see you.</h1>
+      <p class="page-intro">Explore the member experience without an account.</p>
+      ${notice('Trial mode: no real account is created. All member details are fictional.')}
+      <div class="panel"><form id="demo-login-form"><div class="form-error" role="alert" tabindex="-1"></div>
+        <button class="button" type="submit">Log in <span aria-hidden="true">&#8594;</span></button>
+      </form></div></section>`;
+  }
   const signup = authMode === 'signup';
   return `<section class="page narrow"><div class="eyebrow">Welcome to the community</div><h1>${signup ? 'Your story belongs here.' : 'Good to see you.'}</h1><p class="page-intro">Create an account to apply, or log in to manage your membership.</p>
     ${configurationError ? notice(configurationError) : ''}
@@ -127,6 +146,16 @@ async function avatar(member) {
 
 async function profilePage() {
   if (!profile) throw new Error('Your membership profile could not be found. Please contact the site administrator.');
+  if (demoMode) {
+    return `<section class="page"><div class="eyebrow">Your membership</div><h1>A little about you.</h1>${accountBar()}
+      ${notice('Trial mode: this is a fictional, read-only profile. No real account has been created.')}
+      <a class="text-link" href="#directory">Explore the member directory &#8594;</a>
+      <div class="panel"><div class="account-bar"><h2>Member profile</h2><span class="status status-approved">approved</span></div>
+        <div class="photo-row">${await avatar(profile)}<span>Demo member</span></div>
+        <p><strong>Full name:</strong> ${e(profile.full_name)}<br><strong>City:</strong> ${e(profile.city)}, Poland<br>
+        <strong>UP campus &amp; college:</strong> ${e(profile.college)}<br><strong>Graduation year:</strong> ${e(profile.graduation_year)}</p>
+      </div></section>`;
+  }
   const messages = {
     draft: 'Complete your profile below to submit your membership application.',
     pending: 'Your application is awaiting administrator review. You can update your details while you wait. Directory access starts after approval.',
@@ -156,6 +185,7 @@ async function profilePage() {
 }
 
 function lockedDirectory() {
+  if (demoMode) return `<section class="page narrow"><div class="eyebrow">A trusted community</div><h1>Connections start with trust.</h1><p class="page-intro">Explore a sample member directory.</p>${notice('Trial mode: log in to see fictional members. No account is needed.')}<a class="button" href="#account">Log in &#8594;</a></section>`;
   return `<section class="page narrow"><div class="eyebrow">A trusted community</div><h1>Connections start with trust.</h1><p class="page-intro">The directory is private and available only to approved UPAA Poland members. Members choose whether to appear and whether to share their contact number.</p>${configurationError ? notice(configurationError) : notice(session ? 'Your membership must be approved before you can access the directory.' : 'Please log in or create an account to apply for membership.')}<a class="button" href="#account">${session ? 'View my application' : 'Join / Log in'} &#8594;</a></section>`;
 }
 
@@ -165,9 +195,9 @@ function pagination(count) {
 
 async function directoryPage() {
   if (!session || profile?.status !== 'approved') return lockedDirectory();
-  const members = check(await supabase.rpc('upaa_member_directory', { p_limit: 24, p_offset: page * 24 }));
+  const members = demoMode ? demoMembers : check(await supabase.rpc('upaa_member_directory', { p_limit: 24, p_offset: page * 24 }));
   const cards = await Promise.all(members.map(async (member) => `<article class="member-card">${await avatar(member)}<h2>${e(member.full_name)}</h2><p>${e(member.city)}, Poland</p><p>${e(member.college)} &middot; ${e(member.graduation_year)}</p>${member.phone ? `<p>Contact: ${e(member.phone)}</p>` : ''}</article>`));
-  return `<section class="page"><div class="eyebrow">Your people in Poland</div><h1>A familiar connection.</h1>${accountBar()}<p class="page-intro">Meet fellow UP alumni who have chosen to be listed. Please respect members' privacy: do not copy, distribute, or use these details for marketing.</p><div class="directory-grid">${cards.join('')}</div>${!members.length ? notice('No members are listed on this page yet. Directory listing is always optional.') : ''}${pagination(members.length)}</section>`;
+  return `<section class="page"><div class="eyebrow">Your people in Poland</div><h1>A familiar connection.</h1>${accountBar()}${demoMode ? notice('Trial mode: these two members are fictional.') : ''}<p class="page-intro">${demoMode ? 'Explore a sample of the member directory.' : "Meet fellow UP alumni who have chosen to be listed. Please respect members' privacy: do not copy, distribute, or use these details for marketing."}</p><div class="directory-grid">${cards.join('')}</div>${!members.length ? notice('No members are listed on this page yet. Directory listing is always optional.') : ''}${pagination(members.length)}</section>`;
 }
 
 async function adminPage() {
@@ -179,12 +209,14 @@ async function adminPage() {
 }
 
 function passwordPage(reset) {
+  if (demoMode) return `<section class="page narrow"><h1>Trial mode</h1>${notice('Password management is unavailable in the trial. No account or password is needed.')}<a class="button" href="#account">Back to membership</a></section>`;
   return `<section class="page narrow"><div class="eyebrow">Account security</div><h1>${reset ? 'Let us get you back in.' : 'A fresh password.'}</h1>${configurationError ? notice(configurationError) : ''}${!reset && !session ? notice('Open the link in your password reset email first, or log in to change your password.') : ''}
     <div class="panel"><form id="password-form">${reset ? '<label class="field">Email address<input name="email" type="email" autocomplete="email" required></label>' : '<label class="field">New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><small>Use at least 12 characters and a password you do not use elsewhere.</small></label>'}<div class="form-error" role="alert" tabindex="-1"></div><button class="button" type="submit" ${configurationError || (!reset && !session) ? 'disabled' : ''}>${reset ? 'Send reset link' : 'Update password'}</button></form></div><p class="help" style="margin-top:20px"><a href="#account">Back to my account</a></p></section>`;
 }
 
 function privacyPage() {
   return `<section class="page narrow privacy"><div class="eyebrow">Privacy comes first</div><h1>Your details. Your choice.</h1><p class="page-intro">This notice explains how this UPAA Poland membership website is designed to handle your information.</p>
+    ${demoMode ? notice('Trial mode uses fictional profiles and does not create an account or send membership data to Supabase. A trial session is kept in this browser tab until you log out or close it.') : ''}
     <h2>Before registration opens</h2><p>The operator must identify the legal data controller, publish a monitored privacy-contact address, confirm its lawful basis and retention schedule, and complete its Supabase hosting and data-processing arrangements. Registration should remain closed until these details are finalized. The current notice is an implementation summary, not a declaration of GDPR compliance.</p>
     <h2>What is collected and why</h2><p>Your email and account credentials are managed by Supabase Authentication. Your name, contact number, Polish city, UP campus and college, graduation year, and optional photo support membership review, account administration, and keeping the alumni register current. Passwords are never stored in the website source or member profiles.</p>
     <h2>Who can see your information</h2><p>You and designated administrators can access your application. Only approved members can access the directory. You are listed only if you opt in, and your phone number is included only with a separate opt-in. Your email is not included in the directory. Member photos are in private storage and use short-lived access links.</p>
@@ -207,7 +239,10 @@ async function render() {
   }
   main.innerHTML = '<div class="loading" role="status">Getting things ready...</div>';
   try {
-    if (session && supabase && !['privacy', 'reset', 'password'].includes(route)) {
+    if (session && demoMode) {
+      profile = demoProfile;
+      admin = false;
+    } else if (session && supabase && !['privacy', 'reset', 'password'].includes(route)) {
       check(await supabase.rpc('upaa_ensure_profile'));
       const [profileResult, adminResult] = await Promise.all([
         supabase.from('upaa_profiles').select('*').eq('id', session.user.id).single(),
@@ -244,13 +279,14 @@ async function render() {
 function bindSignout() {
   main.querySelector('#signout')?.addEventListener('click', async (event) => {
     event.currentTarget.disabled = true;
-    const { error } = await supabase.auth.signOut();
+    const { error } = demoMode ? { error: null } : await supabase.auth.signOut();
     if (error) {
       event.target.disabled = false;
       toast(`Log out failed: ${error.message}`);
       return;
     }
     session = null;
+    if (demoMode) sessionStorage.removeItem(demoSessionKey);
     profile = null;
     admin = false;
     updateAccountLink();
@@ -265,6 +301,12 @@ function updateAccountLink() {
 
 function bindEvents() {
   bindSignout();
+  bindForm('#demo-login-form', async () => {
+    sessionStorage.setItem(demoSessionKey, 'true');
+    session = demoSession;
+    updateAccountLink();
+    await render();
+  });
   for (const mode of ['login', 'signup']) {
     main.querySelector(`#${mode}-tab`)?.addEventListener('click', () => { authMode = mode; render(); });
   }
@@ -373,7 +415,9 @@ window.addEventListener('hashchange', () => {
 });
 
 async function start() {
-  if (supabase) {
+  if (demoMode) {
+    session = sessionStorage.getItem(demoSessionKey) === 'true' ? demoSession : null;
+  } else if (supabase) {
     const result = await supabase.auth.getSession();
     if (result.error) {
       main.innerHTML = `<section class="page narrow"><h1>Unable to start your session.</h1>${notice(result.error.message, 'error')}<a href="#home" class="button">Back to home</a></section>`;

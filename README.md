@@ -3,9 +3,15 @@ UPAA Poland - a welcoming home for University of the Philippines alumni in Polan
 
 A responsive GitHub Pages website with Supabase authentication, administrator-reviewed membership, a consent-based private directory, and private profile photos.
 
+## Trial mode
+
+The site defaults to trial mode, including the GitHub Pages build. Visitors can select **Log in** without credentials and explore a read-only demo profile and two fictional directory members. No account is created and trial mode does not connect to Supabase. The trial session lasts until logout or the browser tab closes.
+
+To switch to real membership, set `VITE_DEMO_MODE=false` for local development and in the GitHub Pages workflow, then complete the Supabase and privacy setup below before redeploying. Trial mode is not authentication and must not be used to protect real member data.
+
 ## Deployment status
 
-The public website can be deployed before Supabase is configured. Without a publishable key, account submissions are explicitly disabled; there is no fake registration, sample membership data, or public directory.
+The trial website can be deployed before Supabase is configured. With trial mode disabled and no publishable key, account submissions are disabled and the directory remains locked.
 
 Live accounts require the database setup below and a publishable key. Never put a Supabase secret, `service_role` key, database password, or personal member information in this repository or a `VITE_` variable. All `VITE_` variables are included in the public frontend bundle.
 
@@ -56,7 +62,7 @@ Directory and administration screens paginate 24 members at a time. Review notes
 
 ## Local development and checks
 
-Use Node.js 22. Copy [.env.example](.env.example) to `.env` and add a publishable key only when testing against a configured project.
+Use Node.js 22. Run `npm run dev` for the trial. To test real accounts, copy [.env.example](.env.example) to `.env`, set `VITE_DEMO_MODE=false`, and add a publishable key for a configured project.
 
 ```text
 npm ci
@@ -69,7 +75,7 @@ npm run test:browser
 
 Tests execute the actual SQL migration against an embedded PostgreSQL engine with mocked Supabase auth/storage infrastructure, including RLS and real role switching. They cover unapproved access, self-approval prevention, administrator escalation prevention, consent, phone privacy, private photos, revocation, and resubmission. This does not substitute for testing the hosted Supabase Auth email and Storage services.
 
-Browser smoke tests run with no Supabase key and verify the desktop/mobile landing page, navigation, explicit registration-unavailable state, privacy page, and locked directory. Clear `VITE_SUPABASE_PUBLISHABLE_KEY` when running those tests.
+Browser smoke tests explicitly disable trial mode and use no Supabase key to verify the desktop/mobile landing page, navigation, registration-unavailable state, privacy page, and locked directory. Separate trial-mode tests verify immediate entry, fictional members, logout, and isolation from Supabase.
 
 A separate test server uses a deliberately fake publishable key and intercepted network requests to verify profile submission, approval-gated navigation, administrator review, and logout. These UI tests never send credentials or test membership data to the real project. Browser-test servers set their own keys regardless of the development environment.
 
